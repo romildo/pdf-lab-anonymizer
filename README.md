@@ -268,7 +268,7 @@ When `pdftotext` gives poor results because of font encoding, use PyMuPDF extrac
 ```bash
 python - <<'PY'
 import re
-import fitz
+import pymupdf
 
 pdf = "anonymized.pdf"
 terms = [
@@ -279,7 +279,7 @@ terms = [
     "ATENDIMENTO",
 ]
 
-text = "\n".join(page.get_text() for page in fitz.open(pdf))
+text = "\n".join(page.get_text() for page in pymupdf.open(pdf))
 
 for term in terms:
     found = bool(re.search(re.escape(term), text, re.I))
