@@ -665,6 +665,15 @@ def run(profile_module: Any, argv: Optional[list[str]] = None) -> int:
         print(f"regular_fontfile={font_resolver.regular() or '<built-in fallback>'}")
         print(f"bold_fontfile={font_resolver.bold() or '<built-in fallback>'}")
 
+    # Profiles may derive document-specific rules from the original page content.
+    if hasattr(profile_module, "prepare_document"):
+        try:
+            profile_module.prepare_document(profile, doc, pages)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            doc.close()
+            return 2
+
     plan = build_plan(doc, pages, profile, y_tol)
     if args.debug or args.dry_run:
         print_debug(plan, profile)
