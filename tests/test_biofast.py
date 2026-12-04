@@ -1,6 +1,6 @@
 """Synthetic Biofast layouts; no real laboratory or patient data."""
 
-import fitz
+import pymupdf
 import pytest
 
 from pdf_lab_anonymizer.cli import main
@@ -11,7 +11,7 @@ def _text(page, x, y, value, size=8):
 
 
 def _make_report(path, layouts):
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         for layout in layouts:
             page = doc.new_page(width=595, height=841)
             _text(page, 425, 48, "www.example.invalid")
@@ -59,7 +59,7 @@ def test_biofast_redaction(tmp_path, layouts):
     output = tmp_path / "output.pdf"
     _make_report(source, layouts)
     assert main(["--profile", "biofast", "--patient-alias", "TEST ALIAS", str(source), str(output)]) == 0
-    with fitz.open(output) as doc:
+    with pymupdf.open(output) as doc:
         assert len(doc) == len(layouts)
         for i, layout in enumerate(layouts):
             text = doc[i].get_text()

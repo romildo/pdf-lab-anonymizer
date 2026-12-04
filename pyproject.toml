@@ -3,7 +3,7 @@ name = "pdf-lab-anonymizer"
 version = "0.1.0"
 description = "Profile-based true redaction/anonymization for laboratory PDF reports"
 requires-python = ">=3.10"
-dependencies = ["PyMuPDF"]
+dependencies = ["PyMuPDF>=1.24.3"]
 
 [project.scripts]
 anonymize-pdf = "pdf_lab_anonymizer.cli:main"

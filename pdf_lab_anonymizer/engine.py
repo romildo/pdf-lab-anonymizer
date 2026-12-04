@@ -8,10 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-try:
-    import fitz  # PyMuPDF
-except ImportError:  # pragma: no cover
-    import pymupdf as fitz  # type: ignore[no-redef]
+import pymupdf
 
 from .fonts import FontResolver
 
@@ -37,7 +34,7 @@ class Style:
 class Insertion:
     page_index: int
     description: str
-    rect: fitz.Rect
+    rect: pymupdf.Rect
     text: str
     style: Style
     align: str = "left"
@@ -49,7 +46,7 @@ class Insertion:
 class RedactionRecord:
     page_index: int
     description: str
-    rect: fitz.Rect
+    rect: pymupdf.Rect
     matched_text: str = ""
     replacement: str = ""
 
@@ -57,7 +54,7 @@ class RedactionRecord:
 @dataclass(frozen=True)
 class WordToken:
     text: str
-    rect: fitz.Rect
+    rect: pymupdf.Rect
 
     @property
     def ymid(self) -> float:
@@ -143,20 +140,20 @@ def color_int_to_rgb(color: int) -> tuple[float, float, float]:
     )
 
 
-def page_has_extractable_text(page: fitz.Page) -> bool:
+def page_has_extractable_text(page: pymupdf.Page) -> bool:
     try:
         return bool(page.get_text("text").strip())
     except Exception:
         return False
 
 
-def page_rect_from_rule(page: fitz.Page, rule: dict[str, Any]) -> fitz.Rect:
+def page_rect_from_rule(page: pymupdf.Page, rule: dict[str, Any]) -> pymupdf.Rect:
     raw = rule["rect"]
     if not (isinstance(raw, (tuple, list)) and len(raw) == 4):
         raise ValueError(f"invalid rect in {rule.get('description')!r}: {raw!r}")
     x0, y0, x1, y1 = raw
     bounds = page.rect
-    rect = fitz.Rect(
+    rect = pymupdf.Rect(
         bounds.x0 if x0 is None else float(x0),
         bounds.y0 if y0 is None else float(y0),
         bounds.x1 if x1 is None else float(x1),
@@ -165,14 +162,14 @@ def page_rect_from_rule(page: fitz.Page, rule: dict[str, Any]) -> fitz.Rect:
     return rect & bounds
 
 
-def expanded_rect(rect: fitz.Rect, pad: float, bounds: fitz.Rect) -> fitz.Rect:
-    return fitz.Rect(rect.x0 - pad, rect.y0 - pad, rect.x1 + pad, rect.y1 + pad) & bounds
+def expanded_rect(rect: pymupdf.Rect, pad: float, bounds: pymupdf.Rect) -> pymupdf.Rect:
+    return pymupdf.Rect(rect.x0 - pad, rect.y0 - pad, rect.x1 + pad, rect.y1 + pad) & bounds
 
 
-def union_rect(rects: Iterable[fitz.Rect]) -> fitz.Rect:
+def union_rect(rects: Iterable[pymupdf.Rect]) -> pymupdf.Rect:
     iterator = iter(rects)
     try:
-        out = fitz.Rect(next(iterator))
+        out = pymupdf.Rect(next(iterator))
     except StopIteration as exc:
         raise ValueError("empty rectangle list") from exc
     for rect in iterator:
@@ -220,7 +217,7 @@ def fallback_style(rule: dict[str, Any]) -> Style:
     )
 
 
-def span_style_for_rect(page: fitz.Page, rect: fitz.Rect, fallback: Style) -> Style:
+def span_style_for_rect(page: pymupdf.Page, rect: pymupdf.Rect, fallback: Style) -> Style:
     try:
         text_dict = page.get_text("dict")
     except Exception:
@@ -232,7 +229,7 @@ def span_style_for_rect(page: fitz.Page, rect: fitz.Rect, fallback: Style) -> St
             continue
         for line in block.get("lines", []):
             for span in line.get("spans", []):
-                span_rect = fitz.Rect(span.get("bbox", (0, 0, 0, 0)))
+                span_rect = pymupdf.Rect(span.get("bbox", (0, 0, 0, 0)))
                 inter = span_rect & rect
                 if inter.is_empty:
                     continue
@@ -255,15 +252,15 @@ def span_style_for_rect(page: fitz.Page, rect: fitz.Rect, fallback: Style) -> St
 def align_constant(name: str) -> int:
     name = name.lower()
     if name == "center":
-        return getattr(fitz, "TEXT_ALIGN_CENTER", 1)
+        return getattr(pymupdf, "TEXT_ALIGN_CENTER", 1)
     if name == "right":
-        return getattr(fitz, "TEXT_ALIGN_RIGHT", 2)
+        return getattr(pymupdf, "TEXT_ALIGN_RIGHT", 2)
     if name == "justify":
-        return getattr(fitz, "TEXT_ALIGN_JUSTIFY", 3)
-    return getattr(fitz, "TEXT_ALIGN_LEFT", 0)
+        return getattr(pymupdf, "TEXT_ALIGN_JUSTIFY", 3)
+    return getattr(pymupdf, "TEXT_ALIGN_LEFT", 0)
 
 
-def _insert_point(page: fitz.Page, item: Insertion, font_resolver: FontResolver) -> float:
+def _insert_point(page: pymupdf.Page, item: Insertion, font_resolver: FontResolver) -> float:
     fontsize = max(item.style.fontsize, item.min_fontsize)
     fontname, fontfile = font_resolver.resolve(item.style.fontname, item.style.fontfile, item.style.fontfile_role)
     kwargs: dict[str, Any] = {
@@ -275,11 +272,11 @@ def _insert_point(page: fitz.Page, item: Insertion, font_resolver: FontResolver)
     if fontfile:
         kwargs["fontfile"] = fontfile
     baseline_y = item.rect.y1 - 2.0
-    page.insert_text(fitz.Point(item.rect.x0, baseline_y), item.text, **kwargs)
+    page.insert_text(pymupdf.Point(item.rect.x0, baseline_y), item.text, **kwargs)
     return fontsize
 
 
-def _insert_textbox(page: fitz.Page, item: Insertion, font_resolver: FontResolver) -> float:
+def _insert_textbox(page: pymupdf.Page, item: Insertion, font_resolver: FontResolver) -> float:
     fontsize = max(item.style.fontsize, item.min_fontsize)
     fontname, fontfile = font_resolver.resolve(item.style.fontname, item.style.fontfile, item.style.fontfile_role)
     while fontsize >= item.min_fontsize:
@@ -301,17 +298,17 @@ def _insert_textbox(page: fitz.Page, item: Insertion, font_resolver: FontResolve
     return _insert_point(page, item, font_resolver)
 
 
-def insert_text(page: fitz.Page, item: Insertion, font_resolver: FontResolver) -> float:
+def insert_text(page: pymupdf.Page, item: Insertion, font_resolver: FontResolver) -> float:
     if item.mode == "textbox":
         return _insert_textbox(page, item, font_resolver)
     return _insert_point(page, item, font_resolver)
 
 
-def extract_visual_lines(page: fitz.Page, y_tolerance: float) -> list[VisualLine]:
+def extract_visual_lines(page: pymupdf.Page, y_tolerance: float) -> list[VisualLine]:
     lines: list[VisualLine] = []
     for raw in page.get_text("words", sort=False):
         x0, y0, x1, y1, text, *_ = raw
-        token = WordToken(str(text), fitz.Rect(x0, y0, x1, y1))
+        token = WordToken(str(text), pymupdf.Rect(x0, y0, x1, y1))
         target: Optional[VisualLine] = None
         best = float("inf")
         for line in lines:
@@ -348,7 +345,7 @@ def tokens_overlapping(ranges: list[tuple[int, int, WordToken]], start: int, end
     return [tok for a, b, tok in ranges if a < end and b > start]
 
 
-def _rule_applies(rule: dict[str, Any], page: fitz.Page, page_index: int, page_count: int) -> bool:
+def _rule_applies(rule: dict[str, Any], page: pymupdf.Page, page_index: int, page_count: int) -> bool:
     if not rule.get("enabled", True):
         return False
     if page_index not in parse_page_selector(rule.get("pages"), page_count):
@@ -360,7 +357,7 @@ def _rule_applies(rule: dict[str, Any], page: fitz.Page, page_index: int, page_c
     return True
 
 
-def collect_field_redactions(doc: fitz.Document, pages: set[int], plan: Plan, profile: ProfileState) -> None:
+def collect_field_redactions(doc: pymupdf.Document, pages: set[int], plan: Plan, profile: ProfileState) -> None:
     for i in sorted(pages):
         page = doc[i]
         for rule in profile.field_rules:
@@ -386,7 +383,7 @@ def collect_field_redactions(doc: fitz.Document, pages: set[int], plan: Plan, pr
                 ))
 
 
-def collect_area_redactions(doc: fitz.Document, pages: set[int], plan: Plan, profile: ProfileState) -> None:
+def collect_area_redactions(doc: pymupdf.Document, pages: set[int], plan: Plan, profile: ProfileState) -> None:
     for i in sorted(pages):
         page = doc[i]
         for rule in profile.all_area_rules:
@@ -422,7 +419,7 @@ def _selected_span(match: re.Match[str], rule: dict[str, Any]) -> tuple[int, int
     return span
 
 
-def collect_text_redactions(doc: fitz.Document, pages: set[int], plan: Plan, profile: ProfileState, y_tolerance: float) -> None:
+def collect_text_redactions(doc: pymupdf.Document, pages: set[int], plan: Plan, profile: ProfileState, y_tolerance: float) -> None:
     for i in sorted(pages):
         page = doc[i]
         for line in extract_visual_lines(page, y_tolerance):
@@ -459,7 +456,7 @@ def collect_text_redactions(doc: fitz.Document, pages: set[int], plan: Plan, pro
                         ))
 
 
-def collect_stamp_insertions(doc: fitz.Document, pages: set[int], plan: Plan, profile: ProfileState) -> None:
+def collect_stamp_insertions(doc: pymupdf.Document, pages: set[int], plan: Plan, profile: ProfileState) -> None:
     for i in sorted(pages):
         page = doc[i]
         for rule in profile.stamp_rules:
@@ -486,21 +483,21 @@ def collect_stamp_insertions(doc: fitz.Document, pages: set[int], plan: Plan, pr
             ))
 
 
-def apply_redactions(page: fitz.Page) -> bool:
+def apply_redactions(page: pymupdf.Page) -> bool:
     kwargs: dict[str, Any] = {}
-    if hasattr(fitz, "PDF_REDACT_IMAGE_PIXELS"):
-        kwargs["images"] = fitz.PDF_REDACT_IMAGE_PIXELS
-    if hasattr(fitz, "PDF_REDACT_LINE_ART_REMOVE_IF_COVERED"):
-        kwargs["graphics"] = fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED
-    if hasattr(fitz, "PDF_REDACT_TEXT_REMOVE"):
-        kwargs["text"] = fitz.PDF_REDACT_TEXT_REMOVE
+    if hasattr(pymupdf, "PDF_REDACT_IMAGE_PIXELS"):
+        kwargs["images"] = pymupdf.PDF_REDACT_IMAGE_PIXELS
+    if hasattr(pymupdf, "PDF_REDACT_LINE_ART_REMOVE_IF_COVERED"):
+        kwargs["graphics"] = pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED
+    if hasattr(pymupdf, "PDF_REDACT_TEXT_REMOVE"):
+        kwargs["text"] = pymupdf.PDF_REDACT_TEXT_REMOVE
     try:
         return bool(page.apply_redactions(**kwargs))
     except TypeError:
         return bool(page.apply_redactions())
 
 
-def build_plan(doc: fitz.Document, pages: set[int], profile: ProfileState, y_tolerance: float) -> Plan:
+def build_plan(doc: pymupdf.Document, pages: set[int], profile: ProfileState, y_tolerance: float) -> Plan:
     plan = Plan(redactions=[], insertions=[], pages_with_redactions=set())
     collect_field_redactions(doc, pages, plan, profile)
     collect_text_redactions(doc, pages, plan, profile, y_tolerance)
@@ -509,14 +506,14 @@ def build_plan(doc: fitz.Document, pages: set[int], profile: ProfileState, y_tol
     return plan
 
 
-def apply_plan(doc: fitz.Document, plan: Plan, font_resolver: FontResolver) -> None:
+def apply_plan(doc: pymupdf.Document, plan: Plan, font_resolver: FontResolver) -> None:
     for i in sorted(plan.pages_with_redactions):
         apply_redactions(doc[i])
     for item in plan.insertions:
         insert_text(doc[item.page_index], item, font_resolver)
 
 
-def save_with_optional_two_pass(doc: fitz.Document, output_path: Path, plan: Plan, font_resolver: FontResolver) -> None:
+def save_with_optional_two_pass(doc: pymupdf.Document, output_path: Path, plan: Plan, font_resolver: FontResolver) -> None:
     # First pass: destructive redaction. Second pass: insert text on top of the
     # redacted content. This avoids inserted text being painted behind white fills
     # on some PDFs/renderers.
@@ -527,7 +524,7 @@ def save_with_optional_two_pass(doc: fitz.Document, output_path: Path, plan: Pla
         tmp_path = output_path.with_suffix(output_path.suffix + ".redacted-tmp.pdf")
         doc.save(tmp_path, garbage=4, deflate=True, clean=True)
         doc.close()
-        doc2 = fitz.open(tmp_path)
+        doc2 = pymupdf.open(tmp_path)
         for item in plan.insertions:
             insert_text(doc2[item.page_index], item, font_resolver)
         doc2.set_metadata({})
@@ -559,7 +556,7 @@ def print_debug(plan: Plan, profile: ProfileState) -> None:
     print(f"\nTotal redactions planned: {len(plan.redactions)}")
 
 
-def print_visual_lines(doc: fitz.Document, pages: set[int], y_tolerance: float) -> None:
+def print_visual_lines(doc: pymupdf.Document, pages: set[int], y_tolerance: float) -> None:
     for i in sorted(pages):
         print(f"\nPAGE {i + 1}")
         print("=" * 72)
@@ -648,7 +645,7 @@ def run(profile_module: Any, argv: Optional[list[str]] = None) -> int:
         print(f"error: input PDF does not exist: {input_path}", file=sys.stderr)
         return 2
 
-    doc = fitz.open(input_path)
+    doc = pymupdf.open(input_path)
     pages = parse_page_selector(args.pages, doc.page_count)
     y_tol = float(getattr(args, "line_y_tolerance", None) or profile.defaults.get("line_y_tolerance", DEFAULT_LINE_Y_TOLERANCE))
 
