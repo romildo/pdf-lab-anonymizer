@@ -34,6 +34,7 @@ ipc
 klett
 dasa
 mena
+biofast
 ```
 
 Each profile defines its own redaction strategy using combinations of:
@@ -66,6 +67,7 @@ pdf-lab-anonymizer/
       klett.py
       dasa.py
       mena.py
+      biofast.py
 
   scripts/
     anonymize-pdf
@@ -77,6 +79,7 @@ pdf-lab-anonymizer/
     anonymize-pdf-klett
     anonymize-pdf-dasa
     anonymize-pdf-mena
+    anonymize-pdf-biofast
 ```
 
 ## Installation
@@ -143,6 +146,7 @@ Convenience wrappers are also available:
 ./scripts/anonymize-pdf-claudino input.pdf output.pdf --patient-alias "Paciente A"
 ./scripts/anonymize-pdf-hermes-pardini input.pdf output.pdf --patient-alias "Paciente A"
 ./scripts/anonymize-pdf-mena input.pdf output.pdf --patient-alias "Paciente A"
+./scripts/anonymize-pdf-biofast input.pdf output.pdf --patient-alias "Paciente A"
 ```
 
 ## Useful options
@@ -347,6 +351,22 @@ Then add rules gradually:
 4. run with `--dry-run --debug`;
 5. visually inspect the rendered PDF;
 6. verify with text extraction and metadata checks.
+
+### Biofast layout
+
+The `biofast` profile preserves the first-page demographics, fasting duration,
+registration timestamp, and clinical results. It removes identifying header
+values, release professionals, performing-unit address/CNES blocks, and the
+institutional footer. It recognizes regular and `LAUDO EVOLUTIVO` pages by their
+header text, so historical results remain intact even when their page number
+changes. Unrecognized layouts are rejected rather than applying a potentially
+destructive header rectangle. `--continuation-header-bottom` applies only to
+regular examination pages.
+
+A profile can optionally define `prepare_document(profile, doc, pages)` to
+resolve document-specific rules after CLI overrides and before redaction planning.
+The hook receives the open PyMuPDF document and the selected zero-based page
+indices; it should adjust rules, not edit the PDF itself.
 
 ## Rule types
 
